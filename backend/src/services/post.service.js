@@ -111,35 +111,31 @@ export class PostService {
   }
 
   async toggleLike(postId, user) {
-    const existing = await this.postRepository.findById(postId);
-    if (!existing) {
+    const likeEntry = {
+      userId: user._id,
+      username: user.username,
+      createdAt: new Date(),
+    };
+
+    // Single round-trip fast path: atomically add like if not already present.
+    let updated = await this.postRepository.addLikeAtomic(postId, likeEntry);
+    let isLikedByMe = true;
+
+    if (!updated) {
+      // Otherwise either the user already liked it (so unlike) or the post does not exist.
+      updated = await this.postRepository.removeLikeAtomic(postId, user._id);
+      isLikedByMe = false;
+    }
+
+    if (!updated) {
       throw new NotFoundError('Post not found');
     }
 
-    const alreadyLiked = existing.likes.some(
-      (entry) => entry.userId.toString() === user._id.toString()
-    );
-
-    // Atomic conditional update prevents count drift during rapid double-clicks
-    let updated;
-    if (alreadyLiked) {
-      updated = await this.postRepository.removeLikeAtomic(postId, user._id);
-    } else {
-      updated = await this.postRepository.addLikeAtomic(postId, {
-        userId: user._id,
-        username: user.username,
-        createdAt: new Date(),
-      });
-    }
-
-    const finalPost = updated || (await this.postRepository.findById(postId));
     return {
-      postId: finalPost._id.toString(),
-      likesCount: finalPost.likesCount,
-      likedBy: finalPost.likes.map((entry) => entry.username),
-      isLikedByMe: finalPost.likes.some(
-        (entry) => entry.userId.toString() === user._id.toString()
-      ),
+      postId: updated._id.toString(),
+      likesCount: updated.likesCount,
+      likedBy: updated.likes.map((entry) => entry.username),
+      isLikedByMe,
     };
   }
 

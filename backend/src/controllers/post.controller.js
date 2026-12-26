@@ -10,7 +10,10 @@ export class PostController {
   }
 
   createPost = asyncHandler(async (req, res) => {
-    const post = await this.postService.createPost(req.user, req.body);
+    const post = await this.postService.createPost(req.user, {
+      text: req.body.text,
+      file: req.file || null,
+    });
     return ApiResponse.created(res, 'Post published successfully', { post });
   });
 

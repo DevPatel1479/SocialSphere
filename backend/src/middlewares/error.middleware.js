@@ -18,6 +18,16 @@ const normalizeError = (err) => {
     return new AppError('Malformed JSON payload', 400, 'INVALID_JSON');
   }
 
+  if (err?.name === 'MulterError') {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return new AppError('Image file is too large for upload.', 413, 'FILE_TOO_LARGE');
+    }
+    if (err.code === 'LIMIT_UNEXPECTED_FILE' || err.code === 'LIMIT_FILE_COUNT') {
+      return new AppError('Only one image file can be uploaded per post.', 400, 'INVALID_UPLOAD');
+    }
+    return new AppError(err.message || 'Invalid file upload', 400, 'INVALID_UPLOAD');
+  }
+
   if (err?.name === 'CastError') {
     return new AppError(`Invalid ${err.path || 'identifier'} format`, 400, 'INVALID_ID');
   }

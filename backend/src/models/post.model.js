@@ -92,7 +92,7 @@ const postSchema = new mongoose.Schema(
     imageUrl: {
       type: String,
       trim: true,
-      maxlength: 2048,
+      maxlength: 4000000,
       default: '',
     },
     likes: {

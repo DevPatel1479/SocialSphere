@@ -10,9 +10,11 @@ import { PasswordService } from './services/password.service.js';
 import { TokenService } from './services/token.service.js';
 import { AuthService } from './services/auth.service.js';
 import { PostService } from './services/post.service.js';
+import { createImageStorageService } from './services/imageStorage.service.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { PostController } from './controllers/post.controller.js';
 import { AuthMiddleware } from './middlewares/auth.middleware.js';
+import { createImageUploadMiddleware } from './middlewares/upload.middleware.js';
 import { requestLogger } from './middlewares/requestLogger.middleware.js';
 import { sanitizeRequest } from './middlewares/sanitize.middleware.js';
 import {
@@ -77,12 +79,17 @@ export const createApp = ({ database }) => {
     expiresIn: envConfig.jwtExpiresIn,
   });
 
+  const imageStorageService = createImageStorageService(envConfig);
+  const imageUploadMiddleware = createImageUploadMiddleware({
+    maxBytes: envConfig.maxImageSizeBytes,
+  });
+
   const authService = new AuthService({
     userRepository,
     passwordService,
     tokenService,
   });
-  const postService = new PostService({ postRepository });
+  const postService = new PostService({ postRepository, imageStorageService });
 
   const authMiddleware = new AuthMiddleware({ tokenService, userRepository });
   const authController = new AuthController(authService);
@@ -102,7 +109,9 @@ export const createApp = ({ database }) => {
       authController,
       postController,
       authMiddleware,
+      imageUploadMiddleware,
       authRateLimiter,
+      imageStorageService,
       database,
     })
   );

@@ -7,7 +7,7 @@ import {
   postIdParamsSchema,
 } from '../validators/post.validator.js';
 
-export const createPostRouter = ({ postController, authMiddleware }) => {
+export const createPostRouter = ({ postController, authMiddleware, imageUploadMiddleware }) => {
   const router = Router();
 
   // Public feed & detail views still parse optional JWTs so `isLikedByMe` is accurate
@@ -20,7 +20,13 @@ export const createPostRouter = ({ postController, authMiddleware }) => {
   );
 
   // Authenticated mutations
-  router.post('/', authMiddleware.requireAuth, validate(createPostSchema), postController.createPost);
+  router.post(
+    '/',
+    authMiddleware.requireAuth,
+    imageUploadMiddleware,
+    validate(createPostSchema),
+    postController.createPost
+  );
   router.post(
     '/:postId/like',
     authMiddleware.requireAuth,

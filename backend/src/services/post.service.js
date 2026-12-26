@@ -1,12 +1,18 @@
-import { ForbiddenError, NotFoundError, UnauthorizedError } from '../errors/app.error.js';
+import {
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from '../errors/app.error.js';
 
 /**
  * Business logic for posts, public feed pagination, likes, and comments.
  * Keeps DB shape separated from API DTOs returned to the client.
  */
 export class PostService {
-  constructor({ postRepository }) {
+  constructor({ postRepository, imageStorageService }) {
     this.postRepository = postRepository;
+    this.imageStorageService = imageStorageService;
   }
 
   toPostDto(post, currentUserId = null, { includeComments = false } = {}) {
@@ -56,14 +62,24 @@ export class PostService {
     return dto;
   }
 
-  async createPost(user, { text, imageUrl }) {
+  async createPost(user, { text = '', file = null }) {
+    const cleanText = text.trim();
+
+    if (!cleanText && !file) {
+      throw new ValidationError('Please write some text, upload an image, or both.', [
+        { field: 'text', message: 'Please write some text, upload an image, or both.' },
+      ]);
+    }
+
+    const imageUrl = file ? await this.imageStorageService.upload(file) : '';
+
     const post = await this.postRepository.create({
       authorId: user._id,
       authorUsername: user.username,
       authorDisplayName: user.displayName,
       authorAvatarColor: user.avatarColor,
-      text: text || '',
-      imageUrl: imageUrl || '',
+      text: cleanText,
+      imageUrl,
     });
 
     return this.toPostDto(post, user._id, { includeComments: true });

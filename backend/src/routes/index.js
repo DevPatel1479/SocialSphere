@@ -7,7 +7,9 @@ export const createApiRouter = ({
   authController,
   postController,
   authMiddleware,
+  imageUploadMiddleware,
   authRateLimiter,
+  imageStorageService,
   database,
 }) => {
   const router = Router();
@@ -18,13 +20,17 @@ export const createApiRouter = ({
       data: {
         status: 'ok',
         database: database.getStatus(),
+        imageStorage: {
+          mode: imageStorageService.mode,
+          maxBytes: imageStorageService.maxBytes,
+        },
         timestamp: new Date().toISOString(),
       },
     });
   });
 
   router.use('/auth', createAuthRouter({ authController, authMiddleware, authRateLimiter }));
-  router.use('/posts', createPostRouter({ postController, authMiddleware }));
+  router.use('/posts', createPostRouter({ postController, authMiddleware, imageUploadMiddleware }));
 
   return router;
 };

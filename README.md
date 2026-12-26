@@ -1,5 +1,8 @@
 # SocialSphere
 
+> **Live App:** [https://socialsphere-web-opal.vercel.app](https://socialsphere-web-opal.vercel.app)
+> **Live API:** [https://socialsphere-w09n.onrender.com/api/v1/health](https://socialsphere-w09n.onrender.com/api/v1/health)
+
 A clean, production-grade Mini Social Post web application built for the **3W Full Stack Internship Assignment (Task 1)**, visually inspired by the **TaskPlanet Social Page**.
 
 ## Key Features

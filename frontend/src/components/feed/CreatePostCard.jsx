@@ -1,20 +1,95 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Send, X } from 'lucide-react';
 import { Avatar } from '../common/Avatar.jsx';
 import { Button } from '../common/Button.jsx';
 import { postService } from '../../services/post.service.js';
-import { isValidHttpUrl, mapFieldErrors } from '../../utils/validators.js';
+import { httpRequest } from '../../services/httpClient.js';
+import {
+  DEFAULT_MAX_IMAGE_BYTES,
+  formatFileSize,
+  mapFieldErrors,
+  validateImageFile,
+} from '../../utils/validators.js';
+
+const ACCEPT_ATTR = 'image/jpeg,image/png,image/webp,image/gif';
 
 export const CreatePostCard = ({ user, onRequireAuth, onPostCreated, showToast, inputRef }) => {
   const localRef = useRef(null);
+  const fileInputRef = useRef(null);
   const textareaRef = inputRef || localRef;
 
   const [text, setText] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
-  const [showImageField, setShowImageField] = useState(false);
-  const [imageBroken, setImageBroken] = useState(false);
+  const [imageFile, setImageFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [maxImageBytes, setMaxImageBytes] = useState(DEFAULT_MAX_IMAGE_BYTES);
+  const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Sync active upload limit with backend (2 MB MongoDB fallback or 5 MB Cloudinary)
+  useEffect(() => {
+    let active = true;
+    httpRequest('/health')
+      .then((res) => {
+        const bytes = res?.data?.imageStorage?.maxBytes;
+        if (active && Number.isFinite(bytes) && bytes > 0) {
+          setMaxImageBytes(bytes);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Create & clean up object URL previews to avoid leaking browser memory
+  useEffect(() => {
+    if (!imageFile) {
+      setPreviewUrl('');
+      return undefined;
+    }
+
+    const objectUrl = URL.createObjectURL(imageFile);
+    setPreviewUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [imageFile]);
+
+  const clearImage = () => {
+    setImageFile(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const applyFile = (file) => {
+    if (!file) return;
+    if (!user) {
+      onRequireAuth('login');
+      return;
+    }
+
+    const validationMessage = validateImageFile(file, maxImageBytes);
+    if (validationMessage) {
+      clearImage();
+      setError(validationMessage);
+      return;
+    }
+
+    setError('');
+    setImageFile(file);
+  };
+
+  const handleFileChange = (event) => {
+    const file = event.target.files?.[0];
+    applyFile(file);
+  };
+
+  const handleDrop = (event) => {
+    event.preventDefault();
+    setIsDragging(false);
+    const file = event.dataTransfer.files?.[0];
+    applyFile(file);
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -24,15 +99,8 @@ export const CreatePostCard = ({ user, onRequireAuth, onPostCreated, showToast, 
     }
 
     const trimmedText = text.trim();
-    const trimmedUrl = imageUrl.trim();
-
-    if (!trimmedText && !trimmedUrl) {
-      setError('Please write something, add an image URL, or both.');
-      return;
-    }
-
-    if (trimmedUrl && !isValidHttpUrl(trimmedUrl)) {
-      setError('Image URL must start with http:// or https://');
+    if (!trimmedText && !imageFile) {
+      setError('Please write something, upload an image, or both.');
       return;
     }
 
@@ -42,27 +110,37 @@ export const CreatePostCard = ({ user, onRequireAuth, onPostCreated, showToast, 
     try {
       const res = await postService.createPost({
         text: trimmedText,
-        imageUrl: trimmedUrl,
+        imageFile,
       });
       onPostCreated(res.data.post);
       setText('');
-      setImageUrl('');
-      setShowImageField(false);
-      setImageBroken(false);
+      clearImage();
       showToast('Post published!', 'success');
     } catch (err) {
       const fieldErrors = mapFieldErrors(err.errors);
-      setError(fieldErrors.imageUrl || fieldErrors.text || err.message || 'Could not publish post.');
+      setError(fieldErrors.image || fieldErrors.text || err.message || 'Could not publish post.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const limitMb = Math.round(maxImageBytes / (1024 * 1024));
+
   return (
-    <form className="card composer" onSubmit={handleSubmit} noValidate>
+    <form
+      className={`card composer ${isDragging ? 'composer--dragging' : ''}`}
+      onSubmit={handleSubmit}
+      onDragOver={(event) => {
+        event.preventDefault();
+        setIsDragging(true);
+      }}
+      onDragLeave={() => setIsDragging(false)}
+      onDrop={handleDrop}
+      noValidate
+    >
       <div className="composer__header">
         <h2 className="composer__title">Create Post</h2>
-        <span className="composer__hint">Text, image URL, or both</span>
+        <span className="composer__hint">Text, photo, or both</span>
       </div>
 
       <div className="composer__row">
@@ -87,83 +165,55 @@ export const CreatePostCard = ({ user, onRequireAuth, onPostCreated, showToast, 
         />
       </div>
 
-      {showImageField && (
-        <div className="composer__image-input-wrap">
-          <ImagePlus size={18} color="#2563EB" />
-          <input
-            type="url"
-            className="composer__image-input"
-            placeholder="Paste an image URL (https://...)"
-            value={imageUrl}
-            onChange={(event) => {
-              setImageUrl(event.target.value);
-              setImageBroken(false);
-              setError('');
-            }}
-          />
-          {imageUrl && (
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => {
-                setImageUrl('');
-                setImageBroken(false);
-              }}
-              aria-label="Clear image URL"
-              style={{ padding: 4 }}
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
-      )}
-
-      {imageUrl.trim() && isValidHttpUrl(imageUrl.trim()) && !imageBroken && (
+      {previewUrl && imageFile && (
         <div className="composer__preview">
-          <img
-            src={imageUrl.trim()}
-            alt="Post preview"
-            onError={() => setImageBroken(true)}
-          />
+          <img src={previewUrl} alt="Selected upload preview" />
+          <div className="composer__file-badge">
+            <span>{imageFile.name}</span>
+            <span>· {formatFileSize(imageFile.size)}</span>
+          </div>
           <button
             type="button"
             className="composer__preview-remove"
-            onClick={() => {
-              setImageUrl('');
-              setImageBroken(false);
-            }}
-            aria-label="Remove image preview"
+            onClick={clearImage}
+            aria-label="Remove selected image"
           >
             <X size={15} />
           </button>
         </div>
       )}
 
-      {imageBroken && imageUrl.trim() && (
-        <p className="form-error">Could not preview this image URL. Check that the link is public and valid.</p>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
       )}
-
-      {error && <p className="form-error" role="alert">{error}</p>}
 
       <div className="composer__footer">
         <div className="composer__tools">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={ACCEPT_ATTR}
+            className="sr-only"
+            onChange={handleFileChange}
+            aria-label="Upload image file"
+          />
           <button
             type="button"
-            className={`btn btn--sm ${showImageField ? 'btn--outline' : 'btn--ghost'}`}
+            className={`btn btn--sm ${imageFile ? 'btn--outline' : 'btn--ghost'}`}
             onClick={() => {
               if (!user) {
                 onRequireAuth('login');
                 return;
               }
-              setShowImageField((prev) => !prev);
+              fileInputRef.current?.click();
             }}
           >
             <ImagePlus size={16} />
-            Image URL
+            {imageFile ? 'Change Photo' : 'Add Photo'}
           </button>
-          {text.length > 0 && (
-            <span className="composer__count">{text.length}/2000</span>
-          )}
+          <span className="composer__count">JPG, PNG, WebP, GIF · max {limitMb} MB</span>
         </div>
 
         <Button type="submit" variant="primary" size="sm" loading={isSubmitting}>

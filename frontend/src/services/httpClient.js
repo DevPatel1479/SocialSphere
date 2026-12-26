@@ -32,8 +32,9 @@ export const httpRequest = async (path, { method = 'GET', body, params, signal }
     });
   }
 
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   const headers = {};
-  if (body !== undefined) {
+  if (body !== undefined && !isFormData) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -47,7 +48,7 @@ export const httpRequest = async (path, { method = 'GET', body, params, signal }
     response = await fetch(url.toString(), {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
       signal,
     });
   } catch (error) {

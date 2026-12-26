@@ -7,8 +7,12 @@ export const postService = {
   getPostById: (postId) =>
     httpRequest(`/posts/${postId}`, { method: 'GET' }),
 
-  createPost: (payload) =>
-    httpRequest('/posts', { method: 'POST', body: payload }),
+  createPost: ({ text = '', imageFile = null }) => {
+    const formData = new FormData();
+    if (text) formData.append('text', text);
+    if (imageFile) formData.append('image', imageFile);
+    return httpRequest('/posts', { method: 'POST', body: formData });
+  },
 
   toggleLike: (postId) =>
     httpRequest(`/posts/${postId}/like`, { method: 'POST' }),
